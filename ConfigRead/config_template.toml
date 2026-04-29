@@ -11,7 +11,7 @@ port=5000
 
 #调试选项
 [Debug]
-debug_mobe=false #debug模式开启状态，true为开，false为关，默认为false
+debug_mode=false #debug模式开启状态，true为开，false为关，默认为false
 api_docs=false #api文档公开状态，true为公开，false为不公开，默认为false
 
 #钉钉平台的配置
