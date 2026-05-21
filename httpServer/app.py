@@ -1,9 +1,10 @@
 from fastapi import FastAPI
+
 from ConfigRead.ConfigReader import load_config
+from httpServer.routes import receivers
 
 config = load_config()
 
-#配置全局路径
 api = FastAPI(
     root_path="/api",
     docs_url="/docs" if config.debug.api_docs else None,
@@ -11,7 +12,16 @@ api = FastAPI(
     redoc_url="/redoc" if config.debug.api_docs else None,
 )
 
-#引入具体请求处理模块
-from .routes import webhook_cilent
+import pushWork
+pushWork.discover_senders()
 
-api.include_router(webhook_cilent.router, prefix="/v1", tags=["Webhook client"])
+receivers.discover_receivers()
+
+from httpServer.routes.receivers.registry import ReceiverRegistry
+
+for plugin in ReceiverRegistry.get_enabled():
+    api.include_router(
+        plugin.get_router(),
+        prefix=f"/v1/{plugin.channel_name}",
+        tags=[plugin.channel_name],
+    )
