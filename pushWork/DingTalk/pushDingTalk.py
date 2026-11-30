@@ -37,9 +37,6 @@ def push(message):
     message_body = message.message.content[0].body
     message_title = message.message.content[0].title
 
-    """ at_all = message.get('at_all', False)
-    at_user_ids = message.get('at_user_ids', None)"""
-
     #组装消息体
     body = {
         "at": {

@@ -1,11 +1,10 @@
-import logging
-import queue
-import asyncio
-import httpServer
 import sys
+
+import uvicorn
+
+import httpServer
 from app_logging import get_logger
 from ConfigRead.ConfigReader import load_config
-import uvicorn
 
 
 logger = get_logger("start")

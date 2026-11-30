@@ -4,7 +4,6 @@ from pydantic import BaseModel, model_validator
 import tomllib
 import logging
 from app_logging import logging_config, get_logger
-import shutil
 import secrets
 from pydantic.networks import IPvAnyAddress
 
