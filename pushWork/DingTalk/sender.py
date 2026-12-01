@@ -94,6 +94,59 @@ class DingTalkSender(SenderPlugin):
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             return await client.post(url, json=payload, timeout=self._timeout)
 
+    def _parse_response(self, response: httpx.Response, message_id: str) -> SendResult:
+        if response.status_code != 200:
+            logger.error(
+                "DingTalk 返回非 200 状态码 (message_id=%s, status=%s)",
+                message_id,
+                response.status_code,
+            )
+            return SendResult(
+                platform=self.name,
+                status="failed",
+                error_code=f"HTTP_{response.status_code}",
+                detail=f"钉钉接口返回 HTTP {response.status_code}",
+            )
+
+        try:
+            result = response.json()
+        except ValueError:
+            logger.error("DingTalk 返回非 JSON 响应 (message_id=%s)", message_id)
+            return SendResult(
+                platform=self.name,
+                status="failed",
+                error_code="INVALID_JSON",
+                detail="钉钉返回非 JSON 响应",
+            )
+
+        if not isinstance(result, dict):
+            logger.error("DingTalk 响应格式非对象 (message_id=%s)", message_id)
+            return SendResult(
+                platform=self.name,
+                status="failed",
+                error_code="INVALID_JSON",
+                detail="钉钉响应 JSON 格式无效",
+            )
+
+        errcode = result.get("errcode")
+        if errcode == 0:
+            logger.info("DingTalk 推送成功 (message_id=%s)", message_id)
+            return SendResult(platform=self.name, status="success", detail="发送成功")
+
+        errmsg = str(result.get("errmsg") or "未知错误")
+        logger.error(
+            "DingTalk 业务返回失败 (message_id=%s, errcode=%s, errmsg=%s)",
+            message_id,
+            errcode,
+            errmsg,
+        )
+        return SendResult(
+            platform=self.name,
+            status="failed",
+            error_code=str(errcode) if errcode is not None else "UNKNOWN_ERR",
+            detail=f"钉钉返回错误: {errmsg}",
+        )
+
     async def send(self, message: PushMessage) -> SendResult:
         if not self.is_enabled():
             return SendResult(
@@ -135,54 +188,4 @@ class DingTalkSender(SenderPlugin):
                 detail=f"网络请求失败: {type(exc).__name__}",
             )
 
-        if response.status_code != 200:
-            logger.error(
-                "DingTalk 返回非 200 状态码 (message_id=%s, status=%s)",
-                message.message_id,
-                response.status_code,
-            )
-            return SendResult(
-                platform=self.name,
-                status="failed",
-                error_code=f"HTTP_{response.status_code}",
-                detail=f"钉钉接口返回 HTTP {response.status_code}",
-            )
-
-        try:
-            result = response.json()
-        except ValueError:
-            logger.error("DingTalk 返回非 JSON 响应 (message_id=%s)", message.message_id)
-            return SendResult(
-                platform=self.name,
-                status="failed",
-                error_code="INVALID_JSON",
-                detail="钉钉返回非 JSON 响应",
-            )
-
-        if not isinstance(result, dict):
-            logger.error("DingTalk 响应格式非对象 (message_id=%s)", message.message_id)
-            return SendResult(
-                platform=self.name,
-                status="failed",
-                error_code="INVALID_JSON",
-                detail="钉钉响应 JSON 格式无效",
-            )
-
-        errcode = result.get("errcode")
-        if errcode == 0:
-            logger.info("DingTalk 推送成功 (message_id=%s)", message.message_id)
-            return SendResult(platform=self.name, status="success", detail="发送成功")
-
-        errmsg = str(result.get("errmsg") or "未知错误")
-        logger.error(
-            "DingTalk 业务返回失败 (message_id=%s, errcode=%s, errmsg=%s)",
-            message.message_id,
-            errcode,
-            errmsg,
-        )
-        return SendResult(
-            platform=self.name,
-            status="failed",
-            error_code=str(errcode) if errcode is not None else "UNKNOWN_ERR",
-            detail=f"钉钉返回错误: {errmsg}",
-        )
+        return self._parse_response(response, message.message_id)

@@ -170,31 +170,25 @@ class WebhookReceiver(ReceiverPlugin):
             )
         return None
 
-    async def _handle_webhook(
-        self, request: Request, pipeline: MessagePipeline, url_keys: str = ""
-    ) -> JSONResponse:
-        # 1. Enforce the path gate before reading or validating the JSON body.
-        url_rejection = self._verify_url_key(url_keys)
-        if url_rejection is not None:
-            return url_rejection
-
-        # 2. If a Bearer header is present, verify it before parsing the body.
+    async def _parse_and_authenticate(
+        self, request: Request
+    ) -> tuple[Optional[WebhookRequest], Optional[JSONResponse]]:
         bearer_token = _extract_bearer_token(request.headers.get("Authorization"))
         if self._input_token.require_input_token and bearer_token is not None:
             auth_rejection = self._verify_token_value(bearer_token)
             if auth_rejection is not None:
-                return auth_rejection
+                return None, auth_rejection
 
         try:
             raw_body = await request.json()
         except (json.JSONDecodeError, ValueError):
-            return JSONResponse(
+            return None, JSONResponse(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 content={"error": "Unprocessable Entity", "message": "Invalid JSON body"},
             )
 
         if not isinstance(raw_body, dict):
-            return JSONResponse(
+            return None, JSONResponse(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 content={"error": "Unprocessable Entity", "message": "JSON body must be an object"},
             )
@@ -204,16 +198,28 @@ class WebhookReceiver(ReceiverPlugin):
             token_candidate = body_token if isinstance(body_token, str) else None
             auth_rejection = self._verify_token_value(token_candidate)
             if auth_rejection is not None:
-                return auth_rejection
+                return None, auth_rejection
 
-        # 3. Validate schema only after authentication succeeds.
         try:
-            payload = WebhookRequest.model_validate(raw_body)
+            return WebhookRequest.model_validate(raw_body), None
         except ValidationError as exc:
-            return JSONResponse(
+            return None, JSONResponse(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 content={"error": "Unprocessable Entity", "detail": exc.errors()},
             )
+
+    async def _handle_webhook(
+        self, request: Request, pipeline: MessagePipeline, url_keys: str = ""
+    ) -> JSONResponse:
+        # Enforce the path gate before reading or validating the JSON body.
+        url_rejection = self._verify_url_key(url_keys)
+        if url_rejection is not None:
+            return url_rejection
+
+        payload, rejection = await self._parse_and_authenticate(request)
+        if rejection is not None or payload is None:
+            assert rejection is not None
+            return rejection
 
         push_message = _build_push_message(payload, url_keys)
         logger.info(

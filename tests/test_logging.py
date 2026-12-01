@@ -1,5 +1,3 @@
-import logging
-
 from app_logging import (
     get_logger,
     redact_text,
