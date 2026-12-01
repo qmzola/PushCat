@@ -1,44 +1,80 @@
+import logging
 import sys
 
 import uvicorn
 
-import httpServer
-from app_logging import get_logger
-from ConfigRead.ConfigReader import load_config
+from app_logging import setup_logging
+from ConfigRead.ConfigReader import Config, ConfigError, load_config
+from httpServer import create_app
 
 
-logger = get_logger("start")
-config = load_config()
-host_str=str(config.server.host)
+def _confirm_risky_option(prompt: str, expected_reply: str) -> bool:
+    return input(prompt).strip() == expected_reply
 
-#对两项高危操作进行二次确认
 
-#对debug模式进行二次确认
-logger.info(f"config.debug.debug_mode值为{config.debug.debug_mode}")
-if config.debug.debug_mode==True:
-    debug_mode_confirmation=input("你已经在配置文件中开启了调试模式，请进行二次确认。如要开启调试模式请输入Yes i do")
-    if debug_mode_confirmation != "Yes i do" :
-        logger.error("请调整配置文件中的debug选项来关闭debug模式。配置文件在Configs/config.toml")
+def _check_dangerous_settings(config: Config, logger: logging.Logger) -> None:
+    checks = [
+        (
+            config.debug.debug_mode,
+            "你已经在配置文件中开启了调试模式，请进行二次确认。如要开启调试模式请输入 Yes i do: ",
+            "Yes i do",
+            "请关闭 configs/config.toml 中的 Debug.debug_mode 后重试。",
+            "已开启调试模式，可能降低安全性与性能，请在使用后及时关闭。",
+        ),
+        (
+            config.debug.api_docs,
+            "你已在配置文件中开启了公开 API 文档，请进行二次确认。如要公开请输入 Yes: ",
+            "Yes",
+            "请关闭 configs/config.toml 中的 Debug.api_docs 后重试。",
+            "已开启公开 API 文档，将暴露端点与调用说明，请在使用后及时关闭。",
+        ),
+    ]
+    for enabled, prompt, expected, abort_msg, warn_msg in checks:
+        if not enabled:
+            continue
+        if not _confirm_risky_option(prompt, expected):
+            logger.error(abort_msg)
+            sys.exit(1)
+        logger.warning(warn_msg)
+
+
+def main() -> None:
+    try:
+        config = load_config()
+    except ConfigError as exc:
+        print(f"[配置错误] {exc}", file=sys.stderr)
         sys.exit(1)
-    else:
-        logger.warning("已开启调试模式。调试模式可能降低安全性以及性能。以及可能导致意外的信息泄漏。用完及时关闭")
 
-#对api docs的展示进行二次确认
-if config.debug.api_docs == True:
-    api_docs_confirmation=input("你已在配置文件中开启了展示api文档，请进行二次确认。如要对外展示api文档请输入Yes")
-    if api_docs_confirmation != "Yes" :
-        logger.error("请调整配置文件中的api_docs选项来关闭api文档对外展示。配置文件在Configs/config.toml")
-        sys.exit(1)
-    else:
-        logger.warning("已开启对外展示api文档。对外展示api文档会暴露api端点信息以及api的调用方法等。会降低安全性。用后请及时关闭")
+    setup_logging(
+        log_dir=config.logging.log_dir,
+        console_level=config.logging.console_level.value,
+        file_level=config.logging.file_level.value,
+        retention_days=config.logging.retention_days,
+        sensitive_values=config.sensitive_values(),
+    )
+    logger = logging.getLogger("start")
+    _check_dangerous_settings(config, logger)
 
+    host_str = str(config.server.host)
+    if config.debug.debug_mode:
+        uvicorn.run(
+            "httpServer.app:create_default_app",
+            host=host_str,
+            port=config.server.port,
+            reload=True,
+            factory=True,
+            workers=1,
+        )
+    else:
+        app = create_app(config)
+        uvicorn.run(
+            app,
+            host=host_str,
+            port=config.server.port,
+            reload=False,
+            workers=1,
+        )
 
 
 if __name__ == "__main__":
-    uvicorn.run(
-        httpServer.app.api,
-        host=host_str,
-        port=config.server.port,
-        reload= config.debug.debug_mode,
-        workers=1,
-    )
+    main()
