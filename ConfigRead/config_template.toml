@@ -1,34 +1,33 @@
-
-#WebUI内容，属于超前设计部分，暂时没有任何用处
+# WebUI 内容，属于预留扩展部分，当前暂未启用
 [Users]
-user_url="ty4bqpvm"
-user_name="admin"
-user_id=10001
+user_url = "ty4bqpvm"
+user_name = "admin"
+user_id = 10001
 
 [Server]
-host="0.0.0.0"
-port=5000
+host = "0.0.0.0"
+port = 5000
 
-#调试选项
+# 调试选项
 [Debug]
-debug_mode=false #debug模式开启状态，true为开，false为关，默认为false
-api_docs=false #api文档公开状态，true为公开，false为不公开，默认为false
+debug_mode = false  # debug 模式开启状态，true 为开，false 为关，默认为 false
+api_docs = false    # api 文档公开状态，true 为公开，false 为不公开，默认为 false
 
-#钉钉平台的配置
+# 钉钉平台的配置
 [DingTalk]
-enabled=false #开启状态，true为开，false为关，默认为false
-access_token="" #钉钉平台的access token.可在钉钉平台给的URL中找到，例如https://oapi.dingtalk.com/robot/send?access_token=123456，这里只需要123456那部分。根据实际情况填写。
-secret="" #加签所需的签名，钉钉单独给出的
+enabled = false      # 开启状态，true 为开，false 为关，默认为 false
+access_token = ""    # 钉钉机器人的 access_token（仅 URL 参数中 access_token= 后面的值）
+secret = ""          # 钉钉机器人加签密钥（SEC 开头）
 
-#日志配置
+# 日志配置
 [Logging]
-log_dir = "logs" #日志存储目录，默认在运行文件夹下logs文件夹
-console_level = "INFO" #控制台输出的日志等级，默认为info
-file_level = "INFO" #保存到文件的日志等级，默认为info
-retention_days = 30 #日志文件保存的天数，默认为30天
+log_dir = "logs"        # 日志存储目录，默认在运行目录下 logs 文件夹
+console_level = "INFO"  # 控制台输出日志等级，默认为 INFO
+file_level = "INFO"     # 保存到文件的日志等级，默认为 INFO
+retention_days = 30     # 日志文件保存天数，默认为 30 天
 
-#输入Token
+# 输入 Token（支持通过环境变量 PUSHCAT_* 覆盖）
 [InputToken]
-#可以自行配置。在传入消息时用于判断消息合法性的数据。
-input_access_token=""
-url_access_token=""
+require_input_token = true  # true：校验 Header/Body 中的 input_access_token；false：仅依赖 url_access_token
+input_access_token = ""     # 请求鉴权密钥（推荐通过 Authorization: Bearer <token> 或 JSON body.token 传入）
+url_access_token = ""       # 防扫描入口路径标识（非空时启用 /{url_access_token} 前置拦截，留空则固定路径）
